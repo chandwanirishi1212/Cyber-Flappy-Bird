@@ -77,6 +77,6 @@ If you enjoyed playing Cyber Flappy, please give it a ⭐ star on GitHub!
 
 ---
 
-**Created with ❤️ by [Your Name]**
+**Created with ❤️ by Rishi**
 
 *Enter the neon grid and see how far you can fly!*
