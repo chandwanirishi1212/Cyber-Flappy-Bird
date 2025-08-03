@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flappy Bird</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(45deg, #0a0a0a, #1a0033, #000a1a);
+            font-family: 'Courier New', monospace;
+        }
+        
+        #gameContainer {
+            position: relative;
+            border: 3px solid #00ffff;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 20px #00ffff, inset 0 0 20px rgba(0, 255, 255, 0.1);
+        }
+        
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #0a0a0a 0%, #1a0033 50%, #000a1a 100%);
+        }
+        
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: #00ffff;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+            border: 2px solid #ff00ff;
+            box-shadow: 0 0 15px #ff00ff;
+        }
+        
+        #startScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: #00ffff;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            border: 2px solid #ff00ff;
+            box-shadow: 0 0 15px #ff00ff;
+        }
+        
+        button {
+            background: linear-gradient(45deg, #ff00ff, #00ffff);
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+            font-weight: bold;
+            text-transform: uppercase;
+            box-shadow: 0 0 10px rgba(255, 0, 255, 0.5);
+            transition: all 0.3s ease;
+        }
+        
+        button:hover {
+            box-shadow: 0 0 20px rgba(255, 0, 255, 0.8);
+            transform: scale(1.05);
+        }
+        
+        #score {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #00ffff;
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 0 0 10px #00ffff;
+            font-family: 'Courier New', monospace;
+        }
+        
+        #coins {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: #ffff00;
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 0 0 10px #ffff00;
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        <div id="score">Distance: 0</div>
+        <div id="coins">Coins: 0</div>
+        
+        <div id="startScreen">
+            <h2>CYBER FLAPPY</h2>
+            <p>Navigate the neon grid!</p>
+            <p style="font-size: 14px; color: #ffff00;">Collect glowing data coins for bonus points! (20 pts each)</p>
+            <button onclick="startGame()">JACK IN</button>
+        </div>
+        
+        <div id="gameOver">
+            <h2>CONNECTION LOST</h2>
+            <p>Distance: <span id="finalDistance">0</span></p>
+            <p>Coins Collected: <span id="finalCoins">0</span></p>
+            <p>Total Score: <span id="finalScore">0</span></p>
+            <p>Best Score: <span id="bestScore">0</span></p>
+            <button onclick="restartGame()">RECONNECT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const coinsElement = document.getElementById('coins');
+        const gameOverScreen = document.getElementById('gameOver');
+        const startScreen = document.getElementById('startScreen');
+        
+        let gameState = 'start'; // 'start', 'playing', 'gameOver'
+        let distance = 0;
+        let coinsCollected = 0;
+        let totalScore = 0;
+        let bestScore = 0;
+        let gameTime = 0;
+        
+        // Bird object - now a cybernetic drone
+        const bird = {
+            x: 50,
+            y: canvas.height / 2,
+            width: 30,
+            height: 25,
+            velocity: 0,
+            gravity: 0.11,
+            jumpPower: -4,
+            color: '#00ffff',
+            glowColor: '#ff00ff'
+        };
+        
+        // Pipes array
+        let pipes = [];
+        const pipeWidth = 60;
+        const pipeGap = 180;
+        let pipeTimer = 0;
+        
+        // Coins array
+        let coins = [];
+        const coinSize = 20;
+        
+        // Game loop
+        function gameLoop() {
+            if (gameState === 'playing') {
+                update();
+                draw();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+        
+        function update() {
+            gameTime++;
+            
+            // Update bird
+            bird.velocity += bird.gravity;
+            bird.y += bird.velocity;
+            
+            // Update distance and score every 10 frames
+            if (gameTime % 10 === 0) {
+                distance++;
+                updateScore();
+            }
+            
+            // Update pipes
+            pipeTimer++;
+            if (pipeTimer > 180) { // Add new pipe every 180 frames
+                addPipe();
+                pipeTimer = 0;
+            }
+            
+            // Move pipes
+            pipes.forEach(pipe => {
+                pipe.x -= 2;
+            });
+            
+            // Move coins
+            coins.forEach(coin => {
+                coin.x -= 2;
+                coin.rotation += 0.1; // Rotate for visual effect
+            });
+            
+            // Remove off-screen pipes
+            pipes = pipes.filter(pipe => pipe.x + pipeWidth > -50);
+            
+            // Check coin collection
+            coins = coins.filter(coin => {
+                if (coin.x + coinSize < 0) {
+                    return false; // Remove off-screen coins
+                }
+                
+                // Check collision with bird (larger hitbox for easier collection)
+                const dx = (bird.x + bird.width/2) - (coin.x + coinSize/2);
+                const dy = (bird.y + bird.height/2) - (coin.y + coinSize/2);
+                const distance = Math.sqrt(dx*dx + dy*dy);
+                
+                // Increased hitbox radius for easier coin collection
+                if (distance < (coinSize/2 + bird.width/2 + 10)) {
+                    coinsCollected++;
+                    updateScore();
+                    return false; // Remove collected coin
+                }
+                return true;
+            });
+            
+            // Check collisions
+            if (checkCollisions()) {
+                endGame();
+            }
+            
+            // Check if bird hits ground or ceiling
+            if (bird.y + bird.height > canvas.height || bird.y < 0) {
+                endGame();
+            }
+        }
+        
+        function updateScore() {
+            totalScore = distance + (coinsCollected * 20); // Coins worth 20 points each
+            scoreElement.textContent = `Distance: ${distance}`;
+            coinsElement.textContent = `Coins: ${coinsCollected}`;
+        }
+        
+        function draw() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw cyberpunk background
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#0a0a0a');
+            gradient.addColorStop(0.3, '#1a0033');
+            gradient.addColorStop(0.7, '#000a1a');
+            gradient.addColorStop(1, '#0a0a0a');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw grid lines
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 20) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, canvas.height);
+                ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 20) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(canvas.width, i);
+                ctx.stroke();
+            }
+            
+            // Draw pipes as neon barriers
+            pipes.forEach(pipe => {
+                // Top barrier
+                ctx.fillStyle = '#ff00ff';
+                ctx.fillRect(pipe.x, 0, pipeWidth, pipe.topHeight);
+                // Bottom barrier
+                ctx.fillRect(pipe.x, pipe.topHeight + pipeGap, pipeWidth, canvas.height - pipe.topHeight - pipeGap);
+                
+                // Neon glow effect
+                ctx.shadowColor = '#ff00ff';
+                ctx.shadowBlur = 10;
+                ctx.strokeStyle = '#ff00ff';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(pipe.x, 0, pipeWidth, pipe.topHeight);
+                ctx.strokeRect(pipe.x, pipe.topHeight + pipeGap, pipeWidth, canvas.height - pipe.topHeight - pipeGap);
+                ctx.shadowBlur = 0;
+                
+                // Barrier caps with extra glow
+                ctx.fillStyle = '#00ffff';
+                ctx.fillRect(pipe.x - 5, pipe.topHeight - 20, pipeWidth + 10, 20);
+                ctx.fillRect(pipe.x - 5, pipe.topHeight + pipeGap, pipeWidth + 10, 20);
+                
+                ctx.shadowColor = '#00ffff';
+                ctx.shadowBlur = 15;
+                ctx.strokeRect(pipe.x - 5, pipe.topHeight - 20, pipeWidth + 10, 20);
+                ctx.strokeRect(pipe.x - 5, pipe.topHeight + pipeGap, pipeWidth + 10, 20);
+                ctx.shadowBlur = 0;
+            });
+            
+            // Draw coins
+            coins.forEach(coin => {
+                ctx.save();
+                ctx.translate(coin.x + coinSize/2, coin.y + coinSize/2);
+                ctx.rotate(coin.rotation);
+                
+                // Coin glow effect
+                ctx.shadowColor = '#ffff00';
+                ctx.shadowBlur = 20;
+                
+                // Outer ring
+                ctx.strokeStyle = '#ffff00';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, coinSize/2, 0, 2 * Math.PI);
+                ctx.stroke();
+                
+                // Inner fill
+                ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+                ctx.beginPath();
+                ctx.arc(0, 0, coinSize/2 - 2, 0, 2 * Math.PI);
+                ctx.fill();
+                
+                // Center symbol (data bit)
+                ctx.fillStyle = '#ffff00';
+                ctx.font = '12px Courier New';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('$', 0, 0);
+                
+                ctx.restore();
+                ctx.shadowBlur = 0;
+            });
+            
+            // Draw cyber bird
+            ctx.save();
+            ctx.translate(bird.x + bird.width/2, bird.y + bird.height/2);
+            
+            // Bird tilt based on velocity
+            const tilt = Math.min(Math.max(bird.velocity * 0.1, -0.5), 0.5);
+            ctx.rotate(tilt);
+            
+            // Bird body glow
+            ctx.shadowColor = bird.color;
+            ctx.shadowBlur = 10;
+            
+            // Main body (oval)
+            ctx.fillStyle = bird.color;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, bird.width/2, bird.height/2, 0, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Bird head (smaller circle)
+            ctx.fillStyle = bird.color;
+            ctx.beginPath();
+            ctx.ellipse(8, -5, 10, 10, 0, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Cyber eye glow
+            ctx.shadowColor = bird.glowColor;
+            ctx.shadowBlur = 15;
+            ctx.fillStyle = bird.glowColor;
+            ctx.beginPath();
+            ctx.ellipse(12, -5, 4, 4, 0, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Beak
+            ctx.shadowBlur = 5;
+            ctx.fillStyle = '#ffaa00';
+            ctx.beginPath();
+            ctx.moveTo(18, -5);
+            ctx.lineTo(25, -3);
+            ctx.lineTo(18, -1);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Wings - animated based on time for flapping effect
+            const wingFlap = Math.sin(gameTime * 0.3) * 0.2;
+            ctx.shadowColor = bird.color;
+            ctx.shadowBlur = 8;
+            ctx.strokeStyle = bird.color;
+            ctx.lineWidth = 3;
+            
+            // Upper wing
+            ctx.beginPath();
+            ctx.moveTo(-5, -8);
+            ctx.quadraticCurveTo(-18 + wingFlap * 5, -15 + wingFlap * 8, -20, -5);
+            ctx.stroke();
+            
+            // Lower wing
+            ctx.beginPath();
+            ctx.moveTo(-5, 2);
+            ctx.quadraticCurveTo(-15 + wingFlap * 3, 8 + wingFlap * 5, -18, 5);
+            ctx.stroke();
+            
+            // Tail feathers
+            ctx.strokeStyle = bird.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-bird.width/2, 0);
+            ctx.lineTo(-bird.width/2 - 8, -3);
+            ctx.moveTo(-bird.width/2, 2);
+            ctx.lineTo(-bird.width/2 - 6, 2);
+            ctx.moveTo(-bird.width/2, 4);
+            ctx.lineTo(-bird.width/2 - 4, 5);
+            ctx.stroke();
+            
+            // Cyber enhancement lines on body
+            ctx.shadowBlur = 3;
+            ctx.strokeStyle = 'rgba(255, 0, 255, 0.6)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(-8, -2);
+            ctx.lineTo(5, -2);
+            ctx.moveTo(-8, 2);
+            ctx.lineTo(5, 2);
+            ctx.stroke();
+            
+            ctx.restore();
+            ctx.shadowBlur = 0;
+        }
+        
+        function addPipe() {
+            const minHeight = 50;
+            const maxHeight = canvas.height - pipeGap - minHeight;
+            const topHeight = Math.random() * (maxHeight - minHeight) + minHeight;
+            
+            pipes.push({
+                x: canvas.width,
+                topHeight: topHeight,
+                scored: false
+            });
+            
+            // Add a coin in the gap of this pipe (70% chance)
+            if (Math.random() < 0.7) {
+                addCoin(canvas.width + pipeWidth/2, topHeight + pipeGap/2);
+            }
+        }
+        
+        function addCoin(x, y) {
+            // Add some randomness to coin position within the gap
+            const randomY = y + (Math.random() - 0.5) * (pipeGap - coinSize * 3);
+            
+            coins.push({
+                x: x - coinSize/2,
+                y: Math.max(coinSize, Math.min(canvas.height - coinSize, randomY - coinSize/2)),
+                rotation: 0
+            });
+        }
+        
+        function checkCollisions() {
+            return pipes.some(pipe => {
+                if (bird.x < pipe.x + pipeWidth && bird.x + bird.width > pipe.x) {
+                    if (bird.y < pipe.topHeight || bird.y + bird.height > pipe.topHeight + pipeGap) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        
+        function jump() {
+            if (gameState === 'playing') {
+                bird.velocity = bird.jumpPower;
+            }
+        }
+        
+        function startGame() {
+            gameState = 'playing';
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            resetGame();
+        }
+        
+        function endGame() {
+            gameState = 'gameOver';
+            if (totalScore > bestScore) {
+                bestScore = totalScore;
+            }
+            document.getElementById('finalDistance').textContent = distance;
+            document.getElementById('finalCoins').textContent = coinsCollected;
+            document.getElementById('finalScore').textContent = totalScore;
+            document.getElementById('bestScore').textContent = bestScore;
+            gameOverScreen.style.display = 'block';
+        }
+        
+        function restartGame() {
+            gameState = 'playing';
+            gameOverScreen.style.display = 'none';
+            resetGame();
+        }
+        
+        function resetGame() {
+            bird.y = canvas.height / 2;
+            bird.velocity = 0;
+            pipes = [];
+            coins = [];
+            pipeTimer = 0;
+            distance = 0;
+            coinsCollected = 0;
+            totalScore = 0;
+            gameTime = 0;
+            updateScore();
+        }
+        
+        // Event listeners
+        canvas.addEventListener('click', jump);
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                jump();
+            }
+        });
+        
+        // Start the game loop
+        gameLoop();
+    </script>
+</body>
+</html>
